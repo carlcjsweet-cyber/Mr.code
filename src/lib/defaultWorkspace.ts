@@ -22,7 +22,7 @@ int factorial(int n) {
 }
 
 int main(void) {
-    printf("CCode Studio ready\\n");
+    printf("Mr.code ready\\n");
     printf("Factorials 1..6:\\n");
 
     for (int i = 1; i <= 6; i++) {

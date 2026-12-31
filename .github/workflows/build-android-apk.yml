@@ -131,13 +131,13 @@ jobs:
             exit 1
           fi
           TARGET="${{ github.event.inputs.target || 'aarch64' }}"
-          cp "$APK_FILE" "release-assets/CCode-Studio-${TARGET}.apk"
+          cp "$APK_FILE" "release-assets/Mr.code-${TARGET}.apk"
           ls -lh release-assets/
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CCode-Studio-Android-APK
+          name: Mr.code-Android-APK
           path: release-assets/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -146,9 +146,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'CCode Studio (Latest Build)' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Mr.code (Latest Build)' }}
           body: |
-            Installable Android APK for **CCode Studio** (dark VS Code-style C editor and terminal built with Rust + Tauri v2).
+            Installable Android APK for **Mr.code** (dark VS Code-style C editor and terminal built with Rust + Tauri v2).
 
             ### How to Install
             1. Download the `.apk` file below directly on your Android phone.

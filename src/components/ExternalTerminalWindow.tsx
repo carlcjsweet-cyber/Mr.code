@@ -243,7 +243,7 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
             </button>
             <TerminalSquare className="h-4 w-4 shrink-0 text-[#4ec9b0]" />
             <span className="truncate font-mono text-[12.5px] font-semibold text-[#f0f0f0]">
-              {activeFileName ? `ccode-terminal — ${activeFileName}` : 'ccode-terminal'}
+              {activeFileName ? `mr-code-terminal — ${activeFileName}` : 'mr-code-terminal'}
             </span>
             <span className="hidden sm:inline text-[11px] text-[#9d9d9d] shrink-0">
               · {engineLabel}

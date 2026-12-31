@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CCode Studio",
+  "productName": "Mr.code",
   "version": "0.1.0",
-  "identifier": "com.ccodestudio.mobile",
+  "identifier": "com.mrcode.mobile",
   "build": {
     "beforeBuildCommand": "npm run build",
     "beforeDevCommand": "npm run dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "CCode Studio",
+        "title": "Mr.code",
         "width": 1200,
         "height": 800,
         "backgroundColor": "#1E1E1E"

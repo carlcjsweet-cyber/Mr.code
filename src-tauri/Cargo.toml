@@ -1,11 +1,11 @@
 [package]
-name = "ccode-studio"
+name = "mr-code"
 version = "0.1.0"
 description = "Dark VS Code-style C editor and terminal for Android built with Rust"
 edition = "2021"
 
 [lib]
-name = "ccode_studio_lib"
+name = "mr_code_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

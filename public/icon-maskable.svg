@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Full-bleed solid background for Android adaptive/maskable icons -->
   <rect width="512" height="512" fill="#1e1e1e"/>
-  <!-- All iconography kept strictly inside the central 72% safe zone -->
-  <rect x="106" y="106" width="300" height="300" rx="44" fill="#252526" stroke="#007acc" stroke-width="14"/>
-  <path d="M192 180 C168 180 163 192 163 212 L163 232 C163 246 153 252 140 256 C153 260 163 266 163 280 L163 300 C163 320 168 332 192 332" fill="none" stroke="#007acc" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M320 180 C344 180 349 192 349 212 L349 232 C349 246 359 252 372 256 C359 260 349 266 349 280 L349 300 C349 320 344 332 320 332" fill="none" stroke="#007acc" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M290 218 C280 205 266 198 248 198 C218 198 200 222 200 256 C200 290 218 314 248 314 C266 314 280 307 290 294" fill="none" stroke="#e7e7e7" stroke-width="26" stroke-linecap="round"/>
+  <rect x="92" y="92" width="328" height="328" rx="56" fill="#252526" stroke="#007acc" stroke-width="12"/>
+  <path d="M148 332V178h40l50 88 50-88h40v154h-38V236l-40 72h-24l-40-72v96z" fill="#e7e7e7"/>
+  <circle cx="364" cy="312" r="20" fill="#007acc"/>
+  <rect x="148" y="352" width="154" height="8" rx="4" fill="#007acc" opacity="0.85"/>
 </svg>

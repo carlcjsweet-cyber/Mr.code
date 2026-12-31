@@ -51,7 +51,8 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { MobileSymbolBar } from './components/MobileSymbolBar';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 
-const STORAGE_KEY = 'ccode_studio_workspace_v1';
+const STORAGE_KEY = 'mr_code_workspace_v1';
+const LEGACY_STORAGE_KEY = 'ccode_studio_workspace_v1';
 
 interface PersistedWorkspace {
   workspaceName: string;
@@ -62,7 +63,7 @@ interface PersistedWorkspace {
 
 function loadInitialWorkspace(): PersistedWorkspace {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
       if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
@@ -136,7 +137,7 @@ export default function App() {
     {
       id: makeId('term'),
       kind: 'info',
-      text: 'CCode Studio terminal ready. Press Run or type "help" for commands.',
+      text: 'Mr.code terminal ready. Press Run or type "help" for commands.',
       timestamp: Date.now(),
     },
   ]);
@@ -1025,7 +1026,7 @@ export default function App() {
             <Menu className="h-5 w-5" />
           </button>
           <span className="font-sans text-[13px] font-semibold tracking-tight text-[#e7e7e7] whitespace-nowrap shrink-0">
-            CCode Studio
+            Mr.code
           </span>
         </div>
 
@@ -1306,7 +1307,7 @@ export default function App() {
           {activeRustFile ? (
             <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[#2b2b2b] bg-[#252526]/70 px-3 text-[11.5px] text-[#a6a6a6]">
               <span className="truncate font-mono">
-                ccode-studio-android-rust / {activeRustFile.path}
+                mr-code-android-rust / {activeRustFile.path}
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button

@@ -65,5 +65,5 @@ pub fn run() {
             compile_and_run_c
         ])
         .run(tauri::generate_context!())
-        .expect("failed to launch CCode Studio");
+        .expect("failed to launch Mr.code");
 }

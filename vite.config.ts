@@ -22,8 +22,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'CCode Studio',
-          short_name: 'CCodeStudio',
+          name: 'Mr.code',
+          short_name: 'Mr.code',
           description:
             'A dark VS Code-style C editor and external terminal built for Android phones and desktop with hybrid GCC compilation and offline C execution.',
           theme_color: '#1e1e1e',

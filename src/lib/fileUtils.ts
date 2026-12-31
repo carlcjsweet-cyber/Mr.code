@@ -38,13 +38,13 @@ export function exportWorkspaceAsZip(workspaceName: string, nodes: WorkspaceNode
 export function exportRustProjectAsZip(files: RustProjectFile[]): void {
   const entries: Record<string, Uint8Array> = {};
   for (const file of files) {
-    entries[`ccode-studio-android-rust/${file.path}`] = strToU8(file.content);
+    entries[`mr-code-android-rust/${file.path}`] = strToU8(file.content);
   }
   const zipped = zipSync(entries, { level: 6 });
   const copy = new Uint8Array(zipped.byteLength);
   copy.set(zipped);
   const blob = new Blob([copy], { type: 'application/zip' });
-  triggerDownload(blob, 'ccode-studio-android-rust.zip');
+  triggerDownload(blob, 'mr-code-android-rust.zip');
 }
 
 export function normalizeNodePath(rawPath: string): string {

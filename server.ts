@@ -316,7 +316,7 @@ async function startServer() {
       }
     }
 
-    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ccode-'));
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mr-code-'));
     try {
       const includeDirs = new Set<string>([tempDir]);
 
@@ -465,7 +465,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`CCode Studio server listening on http://0.0.0.0:${port}`);
+    console.log(`Mr.code server listening on http://0.0.0.0:${port}`);
   });
 }
 

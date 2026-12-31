@@ -31,7 +31,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={() => void handleClick()}
-        title="Install CCode Studio on your Android phone or desktop"
+        title="Install Mr.code on your Android phone or desktop"
         aria-label="Install app"
         className={`flex items-center justify-center gap-1.5 rounded-sm border border-[#3c3c3c] bg-[#2d2d2d] text-[12px] font-medium text-[#d4d4d4] whitespace-nowrap shrink-0 hover:bg-[#3a3d41] hover:text-white transition-colors ${
           fullWidth ? 'h-9 w-full px-3' : compact ? 'h-8 px-2' : 'h-8 md:h-7 px-2.5'
@@ -57,7 +57,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="flex items-center justify-between border-b border-[#3c3c3c] bg-[#323233] px-4 py-2.5">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-white">
                 <Smartphone className="h-4 w-4 text-[#007acc]" />
-                <span>Install CCode Studio</span>
+                <span>Install Mr.code</span>
               </div>
               <button
                 type="button"
@@ -93,7 +93,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               )}
 
               <div className="border-t border-[#3c3c3c] pt-3 text-[12px] text-[#9d9d9d]">
-                Once installed, CCode Studio launches fullscreen in standalone dark mode, stores your C files locally, and runs simple C programs offline via the built-in interpreter. For a native APK built with Rust, open the Rust Android view in the sidebar and download the ZIP package.
+                Once installed, Mr.code launches fullscreen in standalone dark mode, stores your C files locally, and runs simple C programs offline via the built-in interpreter. For a native APK built with Rust, open the Rust Android view in the sidebar and download the ZIP package.
               </div>
             </div>
 

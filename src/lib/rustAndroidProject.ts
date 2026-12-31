@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     # Installs Rust, Android SDK/NDK 26, builds Vite dist/, generates icons,
     # runs \`tauri android init --ci\` + \`tauri android build --apk --debug --target aarch64\`,
-    # and uploads the APK as the "CCode-Studio-Android-APK" artifact.
+    # and uploads the APK as the "Mr.code-Android-APK" artifact and GitHub Release.
 `,
   },
   {
@@ -25,13 +25,13 @@ jobs:
     language: 'toml',
     description: 'Rust crate manifest configured for Tauri v2 Android mobile builds.',
     content: `[package]
-name = "ccode-studio"
+name = "mr-code"
 version = "0.1.0"
 description = "Dark VS Code-style C editor and terminal for Android built with Rust"
 edition = "2021"
 
 [lib]
-name = "ccode_studio_lib"
+name = "mr_code_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -44,7 +44,6 @@ tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
-wait-timeout = "0.2"
 `,
   },
   {
@@ -63,7 +62,7 @@ wait-timeout = "0.2"
     content: `{
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for CCode Studio main window",
+  "description": "Default capability for Mr.code main window",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -144,7 +143,7 @@ pub fn run() {
             compile_and_run_c
         ])
         .run(tauri::generate_context!())
-        .expect("failed to launch CCode Studio");
+        .expect("failed to launch Mr.code");
 }
 `,
   },
@@ -155,7 +154,7 @@ pub fn run() {
     content: `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    ccode_studio_lib::run();
+    mr_code_lib::run();
 }
 `,
   },
@@ -293,7 +292,6 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
-use wait_timeout::ChildExt;
 
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
 
@@ -477,15 +475,26 @@ pub fn run_c_program(req: RunRequest) -> RunResponse {
                 .map(|r| thread::spawn(move || read_capped(r)));
 
             let timeout = Duration::from_secs(3);
-            let (status, timed_out) = match child.wait_timeout(timeout) {
-                Ok(Some(st)) => (Some(st), false),
-                Ok(None) => {
-                    let _ = child.kill();
-                    let st = child.wait().ok();
-                    (st, true)
+            let mut status = None;
+            let mut timed_out = false;
+            loop {
+                match child.try_wait() {
+                    Ok(Some(st)) => {
+                        status = Some(st);
+                        break;
+                    }
+                    Ok(None) => {
+                        if run_start.elapsed() >= timeout {
+                            let _ = child.kill();
+                            status = child.wait().ok();
+                            timed_out = true;
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(15));
+                    }
+                    Err(_) => break,
                 }
-                Err(_) => (None, false),
-            };
+            }
 
             let stdout = stdout_handle
                 .and_then(|h| h.join().ok())
@@ -541,9 +550,9 @@ pub fn run_c_program(req: RunRequest) -> RunResponse {
     description: 'Tauri v2 Android packaging and dark window configuration.',
     content: `{
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CCode Studio",
+  "productName": "Mr.code",
   "version": "0.1.0",
-  "identifier": "com.ccodestudio.mobile",
+  "identifier": "com.mrcode.mobile",
   "build": {
     "beforeBuildCommand": "npm run build",
     "beforeDevCommand": "npm run dev",
@@ -553,7 +562,7 @@ pub fn run_c_program(req: RunRequest) -> RunResponse {
   "app": {
     "windows": [
       {
-        "title": "CCode Studio",
+        "title": "Mr.code",
         "width": 1200,
         "height": 800,
         "backgroundColor": "#1E1E1E"
@@ -606,16 +615,15 @@ echo "APK output is located under src-tauri/gen/android/app/build/outputs/apk/"
     path: 'README.md',
     language: 'markdown',
     description: 'GitHub Actions APK download instructions and local Rust Android build steps.',
-    content: `# CCode Studio — Rust Android Build (Tauri v2)
+    content: `# Mr.code — Rust Android Build (Tauri v2)
 
 Push this repository to GitHub and GitHub Actions will automatically compile an installable Android \`.apk\` using Rust and Tauri v2.
 
 ## Get Your APK from GitHub
 1. Push this project to GitHub using the **GitHub** button in AI Studio.
-2. Open your repository on GitHub and click the **Actions** tab.
-3. Open the latest **Build Android APK (Rust + Tauri v2)** workflow run.
-4. Once complete, scroll down to **Artifacts** and download **CCode-Studio-Android-APK**.
-5. Unzip it on your Android phone and tap the \`.apk\` file to install.
+2. Open your repository on GitHub and click the **Releases** section (or **Actions** tab).
+3. Download **Mr.code-aarch64.apk** directly from the latest release.
+4. Tap the downloaded \`.apk\` file on your Android phone to install.
 
 ## Local Build Option
 1. Ensure Rust, Android Studio/SDK/NDK, \`ANDROID_HOME\`, and \`NDK_HOME\` are installed.
