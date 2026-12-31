@@ -1,0 +1,21 @@
+[package]
+name = "ccode-studio"
+version = "0.1.0"
+description = "Dark VS Code-style C editor and terminal for Android built with Rust"
+edition = "2021"
+
+[lib]
+name = "ccode_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+wait-timeout = "0.2"

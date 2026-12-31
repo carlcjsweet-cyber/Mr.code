@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#1e1e1e"/>
+  <rect x="28" y="28" width="456" height="456" rx="76" fill="#252526" stroke="#3c3c3c" stroke-width="8"/>
+  <rect x="76" y="76" width="360" height="360" rx="44" fill="#1e1e1e" stroke="#007acc" stroke-width="14"/>
+  <!-- Left brace -->
+  <path d="M180 162 C152 162 146 176 146 202 L146 226 C146 244 134 252 118 256 C134 260 146 268 146 286 L146 310 C146 336 152 350 180 350" fill="none" stroke="#007acc" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Right brace -->
+  <path d="M332 162 C360 162 366 176 366 202 L366 226 C366 244 378 252 394 256 C378 260 366 268 366 286 L366 310 C366 336 360 350 332 350" fill="none" stroke="#007acc" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- C glyph -->
+  <path d="M294 210 C282 194 264 186 244 186 C206 186 184 216 184 256 C184 296 206 326 244 326 C264 326 282 318 294 302" fill="none" stroke="#e7e7e7" stroke-width="30" stroke-linecap="round"/>
+</svg>
