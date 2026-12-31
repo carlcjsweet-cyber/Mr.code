@@ -81,32 +81,40 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Install frontend dependencies
+      - name: Install frontend dependencies and Tauri CLI
         run: |
           if [ -f bun.lock ] || [ -f bun.lockb ]; then
             bun install --frozen-lockfile || bun install
+            bun add --dev @tauri-apps/cli@^2
           elif [ -f package-lock.json ]; then
             npm ci || npm install --legacy-peer-deps
+            npm install --save-dev @tauri-apps/cli@^2 --legacy-peer-deps
           else
             npm install --legacy-peer-deps
+            npm install --save-dev @tauri-apps/cli@^2 --legacy-peer-deps
           fi
 
       - name: Build web frontend
-        run: bun run build
+        run: npm run build
 
       - name: Generate Android and Tauri icons
-        run: npx --yes @tauri-apps/cli@2 icon public/pwa-512x512.png
+        run: npm run tauri -- icon public/pwa-512x512.png
+
+      - name: Verify Rust Android compilation
+        run: cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --lib
 
       - name: Initialize Tauri v2 Android project
-        run: npx --yes @tauri-apps/cli@2 android init --ci
+        run: npm run tauri -- android init --ci
 
       - name: Build installable Android APK
+        env:
+          RUST_BACKTRACE: "1"
         run: |
           TARGET="${{ github.event.inputs.target || 'aarch64' }}"
           if [ "$TARGET" = "universal" ]; then
-            npx --yes @tauri-apps/cli@2 android build --apk --debug
+            npm run tauri -- android build --apk --debug
           else
-            npx --yes @tauri-apps/cli@2 android build --apk --debug --target "$TARGET"
+            npm run tauri -- android build --apk --debug --target "$TARGET"
           fi
 
       - name: Upload APK artifact

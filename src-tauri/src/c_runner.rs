@@ -6,7 +6,6 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
-use wait_timeout::ChildExt;
 
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
 
@@ -190,15 +189,26 @@ pub fn run_c_program(req: RunRequest) -> RunResponse {
                 .map(|r| thread::spawn(move || read_capped(r)));
 
             let timeout = Duration::from_secs(3);
-            let (status, timed_out) = match child.wait_timeout(timeout) {
-                Ok(Some(st)) => (Some(st), false),
-                Ok(None) => {
-                    let _ = child.kill();
-                    let st = child.wait().ok();
-                    (st, true)
+            let mut status = None;
+            let mut timed_out = false;
+            loop {
+                match child.try_wait() {
+                    Ok(Some(st)) => {
+                        status = Some(st);
+                        break;
+                    }
+                    Ok(None) => {
+                        if run_start.elapsed() >= timeout {
+                            let _ = child.kill();
+                            status = child.wait().ok();
+                            timed_out = true;
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(15));
+                    }
+                    Err(_) => break,
                 }
-                Err(_) => (None, false),
-            };
+            }
 
             let stdout = stdout_handle
                 .and_then(|h| h.join().ok())
