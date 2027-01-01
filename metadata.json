@@ -1,5 +1,5 @@
 {
-  "name": "CCode Studio",
+  "name": "Mr.code",
   "description": "A single-dark-theme VS Code-style C editor and terminal for Android and desktop with hybrid GCC compilation, local file and folder workflows, and an exportable Rust Tauri Android project.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

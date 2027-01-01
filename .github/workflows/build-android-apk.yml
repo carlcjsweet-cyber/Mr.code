@@ -131,13 +131,13 @@ jobs:
             exit 1
           fi
           TARGET="${{ github.event.inputs.target || 'aarch64' }}"
-          cp "$APK_FILE" "release-assets/Mr.code-${TARGET}.apk"
+          cp "$APK_FILE" "release-assets/Mr.code-0.0.2-${TARGET}.apk"
           ls -lh release-assets/
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mr.code-Android-APK
+          name: Mr.code-0.0.2-Android-APK
           path: release-assets/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -145,10 +145,14 @@ jobs:
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Mr.code (Latest Build)' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.2' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Mr.code 0.0.2' }}
           body: |
-            Installable Android APK for **Mr.code** (dark VS Code-style C editor and terminal built with Rust + Tauri v2).
+            Installable Android APK for **Mr.code 0.0.2** (dark VS Code-style C editor and terminal built with Rust + Tauri v2).
+
+            ### What's New in 0.0.2
+            - Live interactive terminal input for `scanf()`, `getchar()`, and `fgets()` — type directly in the terminal window just like VS Code.
+            - Inline **Stop** / `Ctrl+C` support to interrupt running programs.
 
             ### How to Install
             1. Download the `.apk` file below directly on your Android phone.

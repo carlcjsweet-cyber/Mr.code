@@ -26,7 +26,7 @@ jobs:
     description: 'Rust crate manifest configured for Tauri v2 Android mobile builds.',
     content: `[package]
 name = "mr-code"
-version = "0.1.0"
+version = "0.0.2"
 description = "Dark VS Code-style C editor and terminal for Android built with Rust"
 edition = "2021"
 
@@ -551,7 +551,7 @@ pub fn run_c_program(req: RunRequest) -> RunResponse {
     content: `{
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Mr.code",
-  "version": "0.1.0",
+  "version": "0.0.2",
   "identifier": "com.mrcode.mobile",
   "build": {
     "beforeBuildCommand": "npm run build",
@@ -622,7 +622,7 @@ Push this repository to GitHub and GitHub Actions will automatically compile an 
 ## Get Your APK from GitHub
 1. Push this project to GitHub using the **GitHub** button in AI Studio.
 2. Open your repository on GitHub and click the **Releases** section (or **Actions** tab).
-3. Download **Mr.code-aarch64.apk** directly from the latest release.
+3. Download **Mr.code-0.0.2-aarch64.apk** directly from the **Mr.code 0.0.2** release.
 4. Tap the downloaded \`.apk\` file on your Android phone to install.
 
 ## Local Build Option

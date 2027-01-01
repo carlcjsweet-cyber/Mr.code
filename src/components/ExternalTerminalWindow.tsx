@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Copy,
@@ -9,6 +9,7 @@ import {
   PanelBottom,
   Play,
   Plus,
+  Square,
   TerminalSquare,
   Trash2,
   X,
@@ -26,6 +27,8 @@ interface ExternalTerminalWindowProps {
   onStdinChange: (val: string) => void;
   onEngineModeChange: (mode: EngineMode) => void;
   onSubmitCommand: (cmd: string) => void;
+  onSendInput: (line: string) => void;
+  onStopRun: () => void;
   onClear: () => void;
   onRunActive: () => void;
   onDock: () => void;
@@ -36,10 +39,32 @@ const ENTRY_STYLE: Record<TerminalEntry['kind'], string> = {
   command: 'text-[#569cd6] font-medium',
   stdout: 'text-[#e5e5e5]',
   stderr: 'text-[#f48771]',
+  stdin: 'text-[#ffffff] font-medium',
   info: 'text-[#4ec9b0]',
   warning: 'text-[#cca700]',
   exit: 'text-[#858585]',
 };
+
+type RenderGroup =
+  | { kind: 'block'; entry: TerminalEntry }
+  | { kind: 'inline'; key: string; items: TerminalEntry[] };
+
+function groupEntries(entries: TerminalEntry[]): RenderGroup[] {
+  const groups: RenderGroup[] = [];
+  for (const entry of entries) {
+    if (entry.inline) {
+      const last = groups[groups.length - 1];
+      if (last && last.kind === 'inline') {
+        last.items.push(entry);
+      } else {
+        groups.push({ kind: 'inline', key: entry.id, items: [entry] });
+      }
+    } else {
+      groups.push({ kind: 'block', entry });
+    }
+  }
+  return groups;
+}
 
 export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
   entries,
@@ -52,12 +77,15 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
   onStdinChange,
   onEngineModeChange,
   onSubmitCommand,
+  onSendInput,
+  onStopRun,
   onClear,
   onRunActive,
   onDock,
   onClose,
 }) => {
   const [commandInput, setCommandInput] = useState('');
+  const [liveInput, setLiveInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const [showStdin, setShowStdin] = useState(false);
@@ -65,7 +93,6 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
   const [fontSize, setFontSize] = useState(14);
   const [copied, setCopied] = useState(false);
 
-  // Desktop floating window geometry
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
     if (typeof window === 'undefined') return { x: 80, y: 72 };
     const w = Math.min(760, Math.max(320, window.innerWidth - 120));
@@ -84,13 +111,29 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const liveInputRef = useRef<HTMLInputElement>(null);
 
+  const groups = useMemo(() => groupEntries(entries), [entries]);
+
+  // Keep latest output and live input visible
   useEffect(() => {
     const el = scrollRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [entries, isRunning]);
+  }, [entries, isRunning, liveInput]);
+
+  // Automatically focus the live keyboard input whenever a program starts running
+  useEffect(() => {
+    if (isRunning) {
+      setLiveInput('');
+      const timer = window.setTimeout(() => liveInputRef.current?.focus(), 40);
+      return () => window.clearTimeout(timer);
+    } else {
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 40);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isRunning]);
 
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
@@ -151,6 +194,21 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
     window.addEventListener('mouseup', onUp);
   };
 
+  const handleLiveInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      setLiveInput('');
+      onStopRun();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const val = liveInput;
+      setLiveInput('');
+      onSendInput(val);
+    }
+  };
+
   const handleCommandKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       const cmd = commandInput.trim();
@@ -189,6 +247,14 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
     }
   };
 
+  const focusActiveInput = () => {
+    if (isRunning) {
+      liveInputRef.current?.focus();
+    } else {
+      inputRef.current?.focus();
+    }
+  };
+
   const engineLabel =
     activeEngine === 'checking'
       ? 'Checking compiler'
@@ -196,9 +262,13 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
         ? 'C Interpreter'
         : activeEngine.toUpperCase();
 
+  // Check if the latest group is an inline stream that doesn't end with a newline
+  const lastGroup = groups[groups.length - 1];
+  const lastItem = lastGroup?.kind === 'inline' ? lastGroup.items[lastGroup.items.length - 1] : null;
+  const endsWithInlinePrompt = Boolean(lastItem && !lastItem.text.endsWith('\n'));
+
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]">
-      {/* Subtle scrim on mobile or desktop fullscreen */}
       <div
         className={`pointer-events-auto fixed inset-0 bg-black/75 ${
           isFullscreen ? 'block' : 'md:hidden block'
@@ -207,7 +277,6 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
         aria-hidden="true"
       />
 
-      {/* External Terminal Window container */}
       <section
         role="dialog"
         aria-label="External Terminal Window"
@@ -289,19 +358,32 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
         {/* Action Toolbar */}
         <div className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto no-scrollbar border-b border-[#2b2b2b] bg-[#1e1e1e] px-3 py-1.5">
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onRunActive}
-              disabled={isRunning || !activeFileName}
-              className="flex h-8 md:h-7 items-center gap-1.5 rounded-sm bg-[#007acc] px-3 text-[12px] font-medium text-white whitespace-nowrap hover:bg-[#1f8ad2] disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Run</span>
-            </button>
+            {isRunning ? (
+              <button
+                type="button"
+                onClick={onStopRun}
+                title="Stop running program (Ctrl+C)"
+                className="flex h-8 md:h-7 items-center gap-1.5 rounded-sm bg-[#c42b1c] px-3 text-[12px] font-medium text-white whitespace-nowrap hover:bg-[#d93a2b]"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onRunActive}
+                disabled={!activeFileName}
+                className="flex h-8 md:h-7 items-center gap-1.5 rounded-sm bg-[#007acc] px-3 text-[12px] font-medium text-white whitespace-nowrap hover:bg-[#1f8ad2] disabled:opacity-50"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Run</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setShowStdin((s) => !s)}
+              title="Optional pre-filled batch stdin"
               className={`flex h-8 md:h-7 items-center gap-1 rounded-sm border px-2.5 text-[11.5px] whitespace-nowrap transition-colors ${
                 showStdin
                   ? 'border-[#007acc] bg-[#094771] text-white'
@@ -309,7 +391,7 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
               }`}
             >
               <Keyboard className="h-3.5 w-3.5" />
-              <span>Input</span>
+              <span>Preset stdin</span>
             </button>
 
             <select
@@ -374,70 +456,141 @@ export const ExternalTerminalWindow: React.FC<ExternalTerminalWindowProps> = ({
           </div>
         </div>
 
-        {/* Optional stdin input bar */}
+        {/* Optional pre-filled batch stdin bar */}
         {showStdin && (
           <div className="flex shrink-0 items-center gap-2 border-b border-[#2b2b2b] bg-[#252526] px-3 py-2">
             <label
               htmlFor="external-terminal-stdin"
               className="font-mono text-[12px] text-[#858585] shrink-0"
             >
-              stdin
+              preset
             </label>
             <input
               id="external-terminal-stdin"
               type="text"
               value={stdinValue}
               onChange={(e) => onStdinChange(e.target.value)}
-              placeholder="Space-separated values for scanf()..."
+              placeholder="Optional values sent automatically at start (you can still type live)"
               className="h-8 flex-1 rounded-sm border border-[#3c3c3c] bg-[#141414] px-2.5 font-mono text-[12.5px] text-[#e5e5e5] placeholder-[#6a6a6a] outline-none focus:border-[#007acc]"
             />
           </div>
         )}
 
-        {/* Console Output Stream */}
+        {/* Console Output Stream with VS Code-style live inline stdin */}
         <div
           ref={scrollRef}
-          onClick={() => inputRef.current?.focus()}
-          className="flex-1 overflow-y-auto px-4 py-3 font-mono leading-[1.6] bg-[#141414]"
+          onClick={focusActiveInput}
+          className="flex-1 overflow-y-auto px-4 py-3 font-mono leading-[1.6] bg-[#141414] cursor-text"
           style={{ fontSize: `${fontSize}px` }}
         >
-          {entries.length === 0 ? (
+          {entries.length === 0 && !isRunning ? (
             <div className="text-[#858585]">
               Ready. Tap <span className="text-[#e5e5e5]">Run</span> to execute your C program in this window.
             </div>
           ) : (
-            entries.map((entry) => (
-              <pre
-                key={entry.id}
-                className={`m-0 whitespace-pre-wrap break-words font-mono ${ENTRY_STYLE[entry.kind]}`}
-              >
-                {entry.text}
-              </pre>
-            ))
+            groups.map((group, idx) => {
+              const isLastGroup = idx === groups.length - 1;
+              if (group.kind === 'block') {
+                return (
+                  <pre
+                    key={group.entry.id}
+                    className={`m-0 whitespace-pre-wrap break-words font-mono ${ENTRY_STYLE[group.entry.kind]}`}
+                  >
+                    {group.entry.text}
+                  </pre>
+                );
+              }
+              return (
+                <div
+                  key={group.key}
+                  className="m-0 whitespace-pre-wrap break-words font-mono"
+                >
+                  {group.items.map((item) => (
+                    <span key={item.id} className={ENTRY_STYLE[item.kind]}>
+                      {item.text}
+                    </span>
+                  ))}
+                  {isRunning && isLastGroup && endsWithInlinePrompt && (
+                    <input
+                      ref={liveInputRef}
+                      type="text"
+                      value={liveInput}
+                      onChange={(e) => setLiveInput(e.target.value)}
+                      onKeyDown={handleLiveInputKeyDown}
+                      aria-label="Live program keyboard input"
+                      enterKeyHint="send"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      autoComplete="off"
+                      spellCheck={false}
+                      size={Math.max(2, liveInput.length + 1)}
+                      className="inline m-0 p-0 bg-transparent font-mono font-medium text-white caret-[#4ec9b0] outline-none align-baseline min-w-[2ch] max-w-full"
+                    />
+                  )}
+                </div>
+              );
+            })
           )}
-          {isRunning && (
-            <div className="mt-1.5 text-[#4ec9b0]">Compiling and executing program...</div>
+
+          {isRunning && !endsWithInlinePrompt && (
+            <div className="flex items-center gap-0.5 whitespace-pre-wrap break-words font-mono">
+              <input
+                ref={liveInputRef}
+                type="text"
+                value={liveInput}
+                onChange={(e) => setLiveInput(e.target.value)}
+                onKeyDown={handleLiveInputKeyDown}
+                placeholder="Type input and press Enter..."
+                aria-label="Live program keyboard input"
+                enterKeyHint="send"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                className="flex-1 min-w-0 bg-transparent font-mono font-medium text-white placeholder-[#555555] caret-[#4ec9b0] outline-none"
+              />
+            </div>
           )}
         </div>
 
-        {/* Interactive Shell Prompt */}
-        <div className="flex shrink-0 items-center gap-2 border-t border-[#2b2b2b] bg-[#1a1a1a] px-4 py-2.5">
-          <span className="font-mono text-[13px] font-semibold text-[#4ec9b0] select-none">$</span>
-          <input
-            ref={inputRef}
-            type="text"
-            value={commandInput}
-            onChange={(e) => setCommandInput(e.target.value)}
-            onKeyDown={handleCommandKeyDown}
-            placeholder="run | gcc main.c | ls | cat main.c | clear | help"
-            aria-label="External terminal command prompt"
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-            className="h-8 flex-1 bg-transparent font-mono text-[13px] text-[#f0f0f0] placeholder-[#6a6a6a] outline-none"
-          />
-        </div>
+        {/* Bottom Prompt Bar (switches cleanly between running stdin hint and shell prompt) */}
+        {isRunning ? (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#2b2b2b] bg-[#1a1a1a] px-4 py-2 text-[11.5px] font-mono text-[#858585]">
+            <span className="truncate">
+              Program running — type above and press <span className="text-[#e5e5e5]">Enter</span> for scanf()
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const val = liveInput;
+                setLiveInput('');
+                onSendInput(val);
+                liveInputRef.current?.focus();
+              }}
+              className="shrink-0 rounded-sm bg-[#007acc] px-2.5 py-1 text-[11px] font-sans font-medium text-white hover:bg-[#1f8ad2]"
+            >
+              Send
+            </button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-2 border-t border-[#2b2b2b] bg-[#1a1a1a] px-4 py-2.5">
+            <span className="font-mono text-[13px] font-semibold text-[#4ec9b0] select-none">$</span>
+            <input
+              ref={inputRef}
+              type="text"
+              value={commandInput}
+              onChange={(e) => setCommandInput(e.target.value)}
+              onKeyDown={handleCommandKeyDown}
+              placeholder="run | gcc main.c | ls | cat main.c | clear | help"
+              aria-label="External terminal command prompt"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-8 flex-1 bg-transparent font-mono text-[13px] text-[#f0f0f0] placeholder-[#6a6a6a] outline-none"
+            />
+          </div>
+        )}
 
         {/* Desktop corner resize grip */}
         {!isFullscreen && (

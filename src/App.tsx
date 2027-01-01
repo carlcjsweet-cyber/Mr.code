@@ -30,7 +30,7 @@ import {
   NEW_FILE_TEMPLATE,
 } from './lib/defaultWorkspace';
 import { RUST_ANDROID_PROJECT_FILES } from './lib/rustAndroidProject';
-import { runCInterpreter } from './lib/cInterpreter';
+import { runCInterpreterInteractive } from './lib/cInterpreter';
 import {
   collectParentFolders,
   downloadTextFile,
@@ -151,6 +151,10 @@ export default function App() {
   const dirHandleRef = useRef<FileSystemDirectoryHandleLike | null>(null);
   const fileHandlesRef = useRef<Map<string, FileSystemFileHandleLike>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const interpreterCancelRef = useRef<boolean>(false);
+  const interpreterInputResolverRef = useRef<((value: string | null) => void) | null>(null);
 
   const showNotice = useCallback((message: string) => {
     setToast(message);
@@ -164,6 +168,28 @@ export default function App() {
       { id: makeId('term'), kind, text, timestamp: Date.now() },
     ]);
   }, []);
+
+  const appendStreamChunk = useCallback(
+    (kind: 'stdout' | 'stderr' | 'stdin', chunk: string) => {
+      if (!chunk) return;
+      setTerminalEntries((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.inline && last.kind === kind) {
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            ...last,
+            text: last.text + chunk,
+          };
+          return updated;
+        }
+        return [
+          ...prev.slice(-240),
+          { id: makeId('term'), kind, text: chunk, timestamp: Date.now(), inline: true },
+        ];
+      });
+    },
+    [],
+  );
 
   // Persist workspace to localStorage whenever nodes or tabs change
   useEffect(() => {
@@ -669,8 +695,126 @@ export default function App() {
     [appendTerminal],
   );
 
+  const handleStopRun = useCallback(() => {
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+    const sid = activeSessionIdRef.current;
+    if (sid) {
+      activeSessionIdRef.current = null;
+      void fetch('/api/run-c/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: sid }),
+      }).catch(() => {});
+      appendTerminal('warning', '^C (process terminated)');
+    }
+    interpreterCancelRef.current = true;
+    if (interpreterInputResolverRef.current) {
+      const resolve = interpreterInputResolverRef.current;
+      interpreterInputResolverRef.current = null;
+      resolve(null);
+      appendTerminal('warning', '^C (process terminated)');
+    }
+    setIsRunning(false);
+  }, [appendTerminal]);
+
+  const handleSendInput = useCallback(
+    (line: string) => {
+      // Echo the typed input inline just like VS Code's integrated terminal
+      appendStreamChunk('stdin', `${line}\n`);
+
+      if (interpreterInputResolverRef.current) {
+        const resolve = interpreterInputResolverRef.current;
+        interpreterInputResolverRef.current = null;
+        resolve(line);
+        return;
+      }
+
+      const sid = activeSessionIdRef.current;
+      if (sid) {
+        void fetch('/api/run-c/input', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: sid, data: `${line}\n` }),
+        }).catch(() => {
+          appendTerminal('stderr', 'Failed to send input to running program.');
+        });
+      }
+    },
+    [appendStreamChunk, appendTerminal],
+  );
+
+  // Clean up any active SSE stream on unmount
+  useEffect(() => {
+    return () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+    };
+  }, []);
+
+  const runWithInterpreter = useCallback(
+    async (source: string) => {
+      interpreterCancelRef.current = false;
+      setActiveEngine('interpreter');
+      const result = await runCInterpreterInteractive(
+        source,
+        {
+          onStdout: (chunk) => appendStreamChunk('stdout', chunk),
+          onStderr: (chunk) => appendStreamChunk('stderr', chunk),
+          requestInput: () =>
+            new Promise<string | null>((resolve) => {
+              if (interpreterCancelRef.current) {
+                resolve(null);
+                return;
+              }
+              interpreterInputResolverRef.current = resolve;
+            }),
+          isCancelled: () => interpreterCancelRef.current,
+        },
+        stdinValue ? `${stdinValue}\n` : '',
+      );
+      interpreterInputResolverRef.current = null;
+      if (!result.compiled && result.compileError) {
+        appendTerminal('stderr', result.compileError);
+      }
+      if (!interpreterCancelRef.current) {
+        appendTerminal(
+          'exit',
+          `[interpreter] process exited with code ${result.exitCode ?? 0} (${result.runMs} ms)`,
+        );
+      }
+      setIsRunning(false);
+    },
+    [appendStreamChunk, appendTerminal, stdinValue],
+  );
+
   const runProgram = useCallback(
     async (targetPath?: string, extraCompileFiles?: string[]) => {
+      // Stop any previous running process before launching a new one
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+      if (activeSessionIdRef.current) {
+        const oldSid = activeSessionIdRef.current;
+        activeSessionIdRef.current = null;
+        void fetch('/api/run-c/stop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: oldSid }),
+        }).catch(() => {});
+      }
+      interpreterCancelRef.current = true;
+      if (interpreterInputResolverRef.current) {
+        const resolve = interpreterInputResolverRef.current;
+        interpreterInputResolverRef.current = null;
+        resolve(null);
+      }
+
       const resolvedPath = targetPath ?? activePath;
       const targetNode = nodes.find((n) => n.path === resolvedPath && n.type === 'file');
       if (!targetNode) {
@@ -698,15 +842,12 @@ export default function App() {
         if (!isOnline && engineMode === 'auto') {
           appendTerminal('info', 'Offline mode — executing with built-in C interpreter.');
         }
-        const result = runCInterpreter(targetNode.content ?? '', stdinValue);
-        setActiveEngine('interpreter');
-        renderRunResult(result, 'interpreter');
-        setIsRunning(false);
+        await runWithInterpreter(targetNode.content ?? '');
         return;
       }
 
       try {
-        const response = await fetch('/api/run-c', {
+        const response = await fetch('/api/run-c/start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -725,37 +866,109 @@ export default function App() {
             'info',
             'Server C compiler unavailable — switching to built-in C interpreter.',
           );
-          const fallback = runCInterpreter(targetNode.content ?? '', stdinValue);
-          setActiveEngine('interpreter');
-          renderRunResult(fallback, 'interpreter');
-          setIsRunning(false);
+          await runWithInterpreter(targetNode.content ?? '');
           return;
         }
 
-        const data = (await response.json()) as RunResultPayload & { error?: string };
+        const data = (await response.json()) as {
+          ok: boolean;
+          sessionId?: string;
+          engine: string;
+          compiled: boolean;
+          compileError?: string;
+          compileWarnings?: string;
+          exitCode?: number | null;
+          error?: string;
+        };
+
         if (!response.ok || !data.ok) {
           throw new Error(data.error || 'Compiler request failed.');
         }
 
         setActiveEngine(data.engine as ActiveEngine);
-        renderRunResult(data, data.engine.toUpperCase());
+        const engineLabel = data.engine.toUpperCase();
+
+        if (!data.compiled || !data.sessionId) {
+          appendTerminal('stderr', data.compileError || 'Compilation failed.');
+          appendTerminal('exit', `[${engineLabel}] exited with code ${data.exitCode ?? 1}`);
+          setIsRunning(false);
+          return;
+        }
+
+        const sessionId = data.sessionId;
+        activeSessionIdRef.current = sessionId;
+
+        const es = new EventSource(`/api/run-c/stream/${encodeURIComponent(sessionId)}`);
+        eventSourceRef.current = es;
+
+        es.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data) as {
+              type: 'stdout' | 'stderr' | 'warning' | 'exit';
+              data?: string;
+              exitCode?: number | null;
+              timedOut?: boolean;
+              runMs?: number;
+            };
+
+            if (payload.type === 'stdout' && payload.data) {
+              appendStreamChunk('stdout', payload.data);
+            } else if (payload.type === 'stderr' && payload.data) {
+              appendStreamChunk('stderr', payload.data);
+            } else if (payload.type === 'warning' && payload.data) {
+              appendTerminal('warning', payload.data.trimEnd());
+            } else if (payload.type === 'exit') {
+              es.close();
+              if (eventSourceRef.current === es) eventSourceRef.current = null;
+              if (activeSessionIdRef.current === sessionId) activeSessionIdRef.current = null;
+              if (payload.timedOut) {
+                appendTerminal('warning', 'Execution timed out after 120 seconds.');
+              }
+              appendTerminal(
+                'exit',
+                `[${engineLabel}] process exited with code ${payload.exitCode ?? 0} (${payload.runMs ?? 0} ms)`,
+              );
+              setIsRunning(false);
+            }
+          } catch {
+            // Ignore malformed SSE frames
+          }
+        };
+
+        es.onerror = () => {
+          if (eventSourceRef.current === es) {
+            es.close();
+            eventSourceRef.current = null;
+          }
+          if (activeSessionIdRef.current === sessionId) {
+            activeSessionIdRef.current = null;
+            appendTerminal('stderr', 'Lost connection to running process.');
+            setIsRunning(false);
+          }
+        };
       } catch (err: unknown) {
         if (engineMode === 'auto') {
           appendTerminal(
             'info',
             'Compiler endpoint unreachable — running with built-in C interpreter fallback.',
           );
-          const fallback = runCInterpreter(targetNode.content ?? '', stdinValue);
-          setActiveEngine('interpreter');
-          renderRunResult(fallback, 'interpreter');
+          await runWithInterpreter(targetNode.content ?? '');
         } else {
           appendTerminal('stderr', err instanceof Error ? err.message : 'Execution failed.');
+          setIsRunning(false);
         }
-      } finally {
-        setIsRunning(false);
       }
     },
-    [activePath, nodes, engineMode, stdinValue, isOnline, appendTerminal, renderRunResult],
+    [
+      activePath,
+      nodes,
+      engineMode,
+      stdinValue,
+      isOnline,
+      appendTerminal,
+      appendStreamChunk,
+      runWithInterpreter,
+    ],
   );
 
   const handleTerminalCommand = useCallback(
@@ -1442,6 +1655,8 @@ export default function App() {
                     else if (detectedCompiler) setActiveEngine(detectedCompiler as ActiveEngine);
                   }}
                   onSubmitCommand={handleTerminalCommand}
+                  onSendInput={handleSendInput}
+                  onStopRun={handleStopRun}
                   onClear={() => setTerminalEntries([])}
                   onRunActive={() => void runProgram()}
                   onPopOut={() => {
@@ -1475,6 +1690,8 @@ export default function App() {
             else if (detectedCompiler) setActiveEngine(detectedCompiler as ActiveEngine);
           }}
           onSubmitCommand={handleTerminalCommand}
+          onSendInput={handleSendInput}
+          onStopRun={handleStopRun}
           onClear={() => setTerminalEntries([])}
           onRunActive={() => void runProgram()}
           onDock={() => {

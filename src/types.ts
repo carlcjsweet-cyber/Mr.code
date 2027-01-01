@@ -18,9 +18,10 @@ export type ActiveEngine = 'gcc' | 'cc' | 'clang' | 'interpreter' | 'checking';
 
 export interface TerminalEntry {
   id: string;
-  kind: 'command' | 'stdout' | 'stderr' | 'info' | 'warning' | 'exit';
+  kind: 'command' | 'stdout' | 'stderr' | 'stdin' | 'info' | 'warning' | 'exit';
   text: string;
   timestamp: number;
+  inline?: boolean;
 }
 
 export interface RunResultPayload {
