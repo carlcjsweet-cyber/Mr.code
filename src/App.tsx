@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Copy,
   Download,
   ExternalLink,
   FileCode2,
   Files,
+  Info,
   Menu,
   PanelBottom,
   Play,
   Save,
   Search,
-  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -19,8 +18,6 @@ import {
   EngineMode,
   FileSystemDirectoryHandleLike,
   FileSystemFileHandleLike,
-  RunResultPayload,
-  RustProjectFile,
   TerminalEntry,
   WorkspaceNode,
 } from './types';
@@ -29,12 +26,10 @@ import {
   DEFAULT_WORKSPACE_NODES,
   NEW_FILE_TEMPLATE,
 } from './lib/defaultWorkspace';
-import { RUST_ANDROID_PROJECT_FILES } from './lib/rustAndroidProject';
 import { runCInterpreterInteractive } from './lib/cInterpreter';
 import {
   collectParentFolders,
   downloadTextFile,
-  exportRustProjectAsZip,
   exportWorkspaceAsZip,
   getFileBaseName,
   getParentPath,
@@ -44,7 +39,7 @@ import {
 import { CodeEditor, CodeEditorHandle } from './components/CodeEditor';
 import { ExplorerSidebar } from './components/ExplorerSidebar';
 import { SearchSidebar } from './components/SearchSidebar';
-import { RustAndroidSidebar } from './components/RustAndroidSidebar';
+import { AboutSidebar } from './components/AboutSidebar';
 import { TerminalPanel } from './components/TerminalPanel';
 import { ExternalTerminalWindow } from './components/ExternalTerminalWindow';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -113,7 +108,6 @@ export default function App() {
   const [nodes, setNodes] = useState<WorkspaceNode[]>(initial.nodes);
   const [openTabs, setOpenTabs] = useState<string[]>(initial.openTabs);
   const [activePath, setActivePath] = useState<string | null>(initial.activePath);
-  const [activeRustFile, setActiveRustFile] = useState<RustProjectFile | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set(['examples']));
 
   const [activityView, setActivityView] = useState<ActivityView>('explorer');
@@ -143,7 +137,6 @@ export default function App() {
   ]);
 
   const [toast, setToast] = useState<string | null>(null);
-  const [copiedRustPath, setCopiedRustPath] = useState<string | null>(null);
 
   const editorRef = useRef<CodeEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -237,7 +230,6 @@ export default function App() {
   );
 
   const ensureTabOpen = useCallback((filePath: string) => {
-    setActiveRustFile(null);
     setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
     setActivePath(filePath);
     const parents = collectParentFolders(filePath);
@@ -660,40 +652,9 @@ export default function App() {
       setOpenTabs([firstC.path]);
       setActivePath(firstC.path);
     }
-    setActiveRustFile(null);
     setMobileDrawerOpen(false);
     showNotice(`Opened folder "${rootName}"`);
   };
-
-  const renderRunResult = useCallback(
-    (result: RunResultPayload, label: string) => {
-      if (result.compileWarnings) {
-        appendTerminal('warning', result.compileWarnings.trimEnd());
-      }
-      if (!result.compiled) {
-        appendTerminal('stderr', result.compileError || 'Compilation failed.');
-        appendTerminal('exit', `[${label}] exited with code ${result.exitCode ?? 1}`);
-        return;
-      }
-      if (result.stdout) {
-        appendTerminal('stdout', result.stdout.replace(/\n$/, ''));
-      }
-      if (result.stderr) {
-        appendTerminal('stderr', result.stderr.replace(/\n$/, ''));
-      }
-      if (result.timedOut) {
-        appendTerminal('warning', 'Execution timed out after 3 seconds.');
-      }
-      if (result.truncated) {
-        appendTerminal('warning', 'Output truncated at 64 KB limit.');
-      }
-      appendTerminal(
-        'exit',
-        `[${label}] process exited with code ${result.exitCode ?? 0} (${result.runMs} ms)`,
-      );
-    },
-    [appendTerminal],
-  );
 
   const handleStopRun = useCallback(() => {
     if (eventSourceRef.current) {
@@ -1109,20 +1070,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleCopyRustFile = useCallback(
-    async (file: RustProjectFile) => {
-      try {
-        await navigator.clipboard.writeText(file.content);
-        setCopiedRustPath(file.path);
-        showNotice(`Copied ${file.path}`);
-        window.setTimeout(() => setCopiedRustPath(null), 1600);
-      } catch {
-        showNotice('Clipboard unavailable');
-      }
-    },
-    [showNotice],
-  );
-
   const handleActivityClick = (view: ActivityView) => {
     if (activityView === view && sidebarOpen) {
       setSidebarOpen(false);
@@ -1145,29 +1092,14 @@ export default function App() {
         />
       );
     }
-    if (activityView === 'rust') {
-      return (
-        <RustAndroidSidebar
-          files={RUST_ANDROID_PROJECT_FILES}
-          activeRustPath={activeRustFile?.path ?? null}
-          onSelectRustFile={(file) => {
-            setActiveRustFile(file);
-            setMobileDrawerOpen(false);
-          }}
-          onDownloadZip={() => {
-            exportRustProjectAsZip(RUST_ANDROID_PROJECT_FILES);
-            showNotice('Downloaded Rust Android ZIP');
-          }}
-          onCopyFile={handleCopyRustFile}
-          copiedPath={copiedRustPath}
-        />
-      );
+    if (activityView === 'about') {
+      return <AboutSidebar />;
     }
     return (
       <ExplorerSidebar
         workspaceName={workspaceName}
         nodes={nodes}
-        activePath={activeRustFile ? null : activePath}
+        activePath={activePath}
         expandedFolders={expandedFolders}
         onToggleFolder={(path) => {
           setExpandedFolders((prev) => {
@@ -1195,11 +1127,7 @@ export default function App() {
     );
   };
 
-  const currentLanguage = activeRustFile
-    ? getLanguageLabel(activeRustFile.path)
-    : activeNode
-      ? getLanguageLabel(activeNode.path)
-      : 'Plain Text';
+  const currentLanguage = activeNode ? getLanguageLabel(activeNode.path) : 'Plain Text';
 
   const statusEngineLabel =
     activeEngine === 'checking'
@@ -1209,7 +1137,7 @@ export default function App() {
         : activeEngine.toUpperCase();
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#1e1e1e] text-[#d4d4d4]">
+    <div className="flex h-screen supports-[height:100dvh]:h-dvh w-screen flex-col overflow-hidden bg-[#1e1e1e] text-[#d4d4d4]">
       {/* Hidden fallback pickers for mobile & iframe local file/folder opening */}
       <input
         ref={fileInputRef}
@@ -1246,16 +1174,12 @@ export default function App() {
         <nav className="hidden md:flex items-center gap-5 text-[12px] text-[#bdbdbd] min-w-0 truncate">
           <span className="truncate font-mono text-[11.5px] text-[#a6a6a6]">
             {workspaceName}
-            {activeRustFile
-              ? ` / rust-android / ${activeRustFile.path}`
-              : activeNode
-                ? ` / ${activeNode.path}`
-                : ''}
+            {activeNode ? ` / ${activeNode.path}` : ''}
           </span>
         </nav>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {!activeRustFile && activeNode && (
+          {activeNode && (
             <button
               type="button"
               onClick={() => void handleSaveActive()}
@@ -1364,16 +1288,16 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => handleActivityClick('rust')}
-              title="Rust Android Project"
-              aria-label="Rust Android project view"
+              onClick={() => handleActivityClick('about')}
+              title="About Mr.code"
+              aria-label="About Mr.code view"
               className={`relative flex h-12 w-full items-center justify-center transition-colors ${
-                activityView === 'rust' && sidebarOpen
+                activityView === 'about' && sidebarOpen
                   ? 'text-white bg-[#2a2d2e]'
                   : 'text-[#858585] hover:text-white'
               }`}
             >
-              <Smartphone className="h-5 w-5" />
+              <Info className="h-5 w-5" />
             </button>
           </div>
         </aside>
@@ -1422,15 +1346,15 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActivityView('rust')}
+                    onClick={() => setActivityView('about')}
                     className={`flex h-9 items-center gap-1.5 rounded-sm px-2.5 text-[12px] font-medium whitespace-nowrap ${
-                      activityView === 'rust'
+                      activityView === 'about'
                         ? 'bg-[#252526] text-white'
                         : 'text-[#a6a6a6]'
                     }`}
                   >
-                    <Smartphone className="h-4 w-4" />
-                    <span>Rust</span>
+                    <Info className="h-4 w-4" />
+                    <span>About</span>
                   </button>
                 </div>
                 <button
@@ -1457,12 +1381,11 @@ export default function App() {
             {openTabs.map((tabPath) => {
               const node = nodes.find((n) => n.path === tabPath);
               if (!node) return null;
-              const isSelected = !activeRustFile && activePath === tabPath;
+              const isSelected = activePath === tabPath;
               return (
                 <div
                   key={tabPath}
                   onClick={() => {
-                    setActiveRustFile(null);
                     setActivePath(tabPath);
                   }}
                   className={`group flex h-full shrink-0 cursor-pointer items-center gap-2 border-r border-[#2b2b2b] px-3 text-[12.5px] select-none transition-colors ${
@@ -1497,54 +1420,10 @@ export default function App() {
               );
             })}
 
-            {activeRustFile && (
-              <div className="flex h-full shrink-0 items-center gap-2 border-r border-[#2b2b2b] border-t border-t-[#dea584] bg-[#1e1e1e] px-3 text-[12.5px] text-white">
-                <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#dea584]" />
-                <span className="whitespace-nowrap font-mono text-[12px]">
-                  {activeRustFile.path.split('/').pop()}
-                </span>
-                <span className="text-[11px] text-[#858585]">read-only</span>
-                <button
-                  type="button"
-                  onClick={() => setActiveRustFile(null)}
-                  aria-label="Close Rust file preview"
-                  className="rounded p-0.5 text-[#858585] hover:bg-[#3c3c3c] hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
           </div>
 
-          {/* Rust preview banner or editor breadcrumb */}
-          {activeRustFile ? (
-            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[#2b2b2b] bg-[#252526]/70 px-3 text-[11.5px] text-[#a6a6a6]">
-              <span className="truncate font-mono">
-                mr-code-android-rust / {activeRustFile.path}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyRustFile(activeRustFile)}
-                  className="flex items-center gap-1 rounded-sm px-2 py-0.5 text-[#cccccc] hover:bg-[#3c3c3c] hover:text-white whitespace-nowrap"
-                >
-                  <Copy className="h-3 w-3" />
-                  <span>{copiedRustPath === activeRustFile.path ? 'Copied' : 'Copy'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    exportRustProjectAsZip(RUST_ANDROID_PROJECT_FILES);
-                    showNotice('Downloaded Rust Android ZIP');
-                  }}
-                  className="flex items-center gap-1 rounded-sm bg-[#007acc] px-2 py-0.5 text-white hover:bg-[#1f8ad2] whitespace-nowrap"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>Download ZIP</span>
-                </button>
-              </div>
-            </div>
-          ) : activeNode ? (
+          {/* Editor breadcrumb */}
+          {activeNode && (
             <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-[#2b2b2b] bg-[#1e1e1e] px-3 text-[11.5px] text-[#858585]">
               <span className="truncate font-mono">
                 {workspaceName} / {activeNode.path.split('/').join(' / ')}
@@ -1558,21 +1437,11 @@ export default function App() {
                 <span className="hidden sm:inline">Download</span>
               </button>
             </div>
-          ) : null}
+          )}
 
           {/* Code Editor Viewport */}
           <div className="flex-1 min-h-0 overflow-hidden">
-            {activeRustFile ? (
-              <CodeEditor
-                value={activeRustFile.content}
-                filename={activeRustFile.path}
-                onChange={() => {}}
-                onSave={() => {}}
-                onRun={() => {}}
-                onCursorChange={(line, col) => setCursor({ line, col })}
-                readOnly
-              />
-            ) : activeNode ? (
+            {activeNode ? (
               <CodeEditor
                 ref={editorRef}
                 value={activeNode.content ?? ''}
@@ -1619,7 +1488,7 @@ export default function App() {
           </div>
 
           {/* Mobile / C Coding Symbol Bar */}
-          {!activeRustFile && activeNode && showSymbolBar && (
+          {activeNode && showSymbolBar && (
             <MobileSymbolBar
               onInsert={(text, offset) => editorRef.current?.insertAtCursor(text, offset)}
             />

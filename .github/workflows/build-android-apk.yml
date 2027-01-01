@@ -12,9 +12,10 @@ on:
       target:
         description: Android CPU architecture to build
         required: false
-        default: aarch64
+        default: both
         type: choice
         options:
+          - both
           - aarch64
           - armv7
           - universal
@@ -105,39 +106,61 @@ jobs:
       - name: Generate Android and Tauri icons
         run: npm run tauri -- icon public/pwa-512x512.png
 
-      - name: Verify Rust Android compilation
-        run: cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --lib
+      - name: Verify Rust Android compilation (64-bit and 32-bit)
+        run: |
+          cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --lib
+          cargo check --manifest-path src-tauri/Cargo.toml --target armv7-linux-androideabi --lib
 
       - name: Initialize Tauri v2 Android project
         run: npm run tauri -- android init --ci
 
-      - name: Build installable Android APK
+      - name: Build installable Android APKs
         env:
           RUST_BACKTRACE: "1"
         run: |
-          TARGET="${{ github.event.inputs.target || 'aarch64' }}"
-          if [ "$TARGET" = "universal" ]; then
-            npm run tauri -- android build --apk --debug
-          else
-            npm run tauri -- android build --apk --debug --target "$TARGET"
-          fi
-
-      - name: Prepare APK for GitHub Release
-        run: |
+          TARGET="${{ github.event.inputs.target || 'both' }}"
           mkdir -p release-assets
-          APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          if [ -z "$APK_FILE" ]; then
-            echo "No APK file found!"
-            exit 1
+          if [ "$TARGET" = "both" ]; then
+            npm run tauri -- android build --apk --debug --target aarch64
+            ARM64_APK=$(find src-tauri/gen/android/app/build/outputs/apk/arm64 -name "*.apk" 2>/dev/null | head -n 1 || true)
+            if [ -z "$ARM64_APK" ]; then
+              ARM64_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1 || true)
+            fi
+            if [ -z "$ARM64_APK" ]; then
+              echo "No arm64 APK found!"
+              exit 1
+            fi
+            cp "$ARM64_APK" "release-assets/Mr.code-0.2-arm64.apk"
+
+            npm run tauri -- android build --apk --debug --target armv7
+            ARMV7_APK=$(find src-tauri/gen/android/app/build/outputs/apk/arm -name "*.apk" 2>/dev/null | head -n 1 || true)
+            if [ -z "$ARMV7_APK" ]; then
+              ARMV7_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | grep -v arm64 | head -n 1 || true)
+            fi
+            if [ -z "$ARMV7_APK" ]; then
+              echo "No armv7 legacy APK found!"
+              exit 1
+            fi
+            cp "$ARMV7_APK" "release-assets/Mr.code-0.2-armv7-legacy.apk"
+          elif [ "$TARGET" = "universal" ]; then
+            npm run tauri -- android build --apk --debug
+            APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+            cp "$APK_FILE" "release-assets/Mr.code-0.2-universal.apk"
+          elif [ "$TARGET" = "armv7" ]; then
+            npm run tauri -- android build --apk --debug --target armv7
+            APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+            cp "$APK_FILE" "release-assets/Mr.code-0.2-armv7-legacy.apk"
+          else
+            npm run tauri -- android build --apk --debug --target aarch64
+            APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+            cp "$APK_FILE" "release-assets/Mr.code-0.2-arm64.apk"
           fi
-          TARGET="${{ github.event.inputs.target || 'aarch64' }}"
-          cp "$APK_FILE" "release-assets/Mr.code-0.0.2-${TARGET}.apk"
           ls -lh release-assets/
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mr.code-0.0.2-Android-APK
+          name: Mr.code-0.2-Android-APKs
           path: release-assets/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -145,17 +168,23 @@ jobs:
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.2' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Mr.code 0.0.2' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.2' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Mr.code 0.2' }}
           body: |
-            Installable Android APK for **Mr.code 0.0.2** (dark VS Code-style C editor and terminal built with Rust + Tauri v2).
+            Installable Android APKs for **Mr.code 0.2** (dark VS Code-style C editor and interactive terminal, supporting **Android 7.0+** / API 24+).
 
-            ### What's New in 0.0.2
-            - Live interactive terminal input for `scanf()`, `getchar()`, and `fgets()` — type directly in the terminal window just like VS Code.
-            - Inline **Stop** / `Ctrl+C` support to interrupt running programs.
+            ### Which APK Should I Download?
+            - **`Mr.code-0.2-arm64.apk`** — Modern 64-bit Android phones (Android 7.0–15).
+            - **`Mr.code-0.2-armv7-legacy.apk`** — Older 32-bit Android phones (Android 7.0+ with older CPUs / legacy WebView compatibility).
+
+            ### What's New in 0.2
+            - Live interactive terminal input for `scanf()`, `getchar()`, and `fgets()` — type directly inside the terminal window just like VS Code.
+            - Inline **Stop** button / `Ctrl+C` support to interrupt running programs.
+            - 32-bit `armv7` legacy APK build and older Android System WebView (Chrome 70+ / ES2018) compatibility.
+            - New **About** section with app overview and developer credit (**Mohamed Felouat**).
 
             ### How to Install
-            1. Download the `.apk` file below directly on your Android phone.
+            1. Download the matching `.apk` file below directly on your Android phone.
             2. Tap the downloaded file and allow **Install unknown apps** if prompted.
           files: release-assets/*.apk
           make_latest: true

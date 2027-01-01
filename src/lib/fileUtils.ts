@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from 'fflate';
-import { RustProjectFile, WorkspaceNode } from '../types';
+import { WorkspaceNode } from '../types';
 
 export function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -33,18 +33,6 @@ export function exportWorkspaceAsZip(workspaceName: string, nodes: WorkspaceNode
   copy.set(zipped);
   const blob = new Blob([copy], { type: 'application/zip' });
   triggerDownload(blob, `${safeRoot}.zip`);
-}
-
-export function exportRustProjectAsZip(files: RustProjectFile[]): void {
-  const entries: Record<string, Uint8Array> = {};
-  for (const file of files) {
-    entries[`mr-code-android-rust/${file.path}`] = strToU8(file.content);
-  }
-  const zipped = zipSync(entries, { level: 6 });
-  const copy = new Uint8Array(zipped.byteLength);
-  copy.set(zipped);
-  const blob = new Blob([copy], { type: 'application/zip' });
-  triggerDownload(blob, 'mr-code-android-rust.zip');
 }
 
 export function normalizeNodePath(rawPath: string): string {

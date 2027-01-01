@@ -10,7 +10,7 @@ export interface WorkspaceNode {
   updatedAt: number;
 }
 
-export type ActivityView = 'explorer' | 'search' | 'rust';
+export type ActivityView = 'explorer' | 'search' | 'about';
 
 export type EngineMode = 'auto' | 'gcc' | 'interpreter';
 
@@ -37,13 +37,6 @@ export interface RunResultPayload {
   truncated: boolean;
   compileMs: number;
   runMs: number;
-}
-
-export interface RustProjectFile {
-  path: string;
-  language: 'rust' | 'toml' | 'json' | 'markdown' | 'shell';
-  description: string;
-  content: string;
 }
 
 export interface FileSystemDirectoryHandleLike {

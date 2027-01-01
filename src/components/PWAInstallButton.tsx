@@ -93,7 +93,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               )}
 
               <div className="border-t border-[#3c3c3c] pt-3 text-[12px] text-[#9d9d9d]">
-                Once installed, Mr.code launches fullscreen in standalone dark mode, stores your C files locally, and runs simple C programs offline via the built-in interpreter. For a native APK built with Rust, open the Rust Android view in the sidebar and download the ZIP package.
+                Once installed, Mr.code launches fullscreen in standalone dark mode, stores your C files locally, and runs C programs offline via the built-in interpreter.
               </div>
             </div>
 

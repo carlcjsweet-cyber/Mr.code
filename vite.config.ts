@@ -118,6 +118,10 @@ export default defineConfig(() => {
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },
+    build: {
+      target: ['es2018', 'chrome70'],
+      cssTarget: ['chrome70'],
+    },
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {

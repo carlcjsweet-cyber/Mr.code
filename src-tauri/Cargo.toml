@@ -1,6 +1,6 @@
 [package]
 name = "mr-code"
-version = "0.0.2"
+version = "0.2.0"
 description = "Dark VS Code-style C editor and terminal for Android built with Rust"
 edition = "2021"
 
